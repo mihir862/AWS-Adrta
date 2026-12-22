@@ -12,6 +12,7 @@ Integration contract:
 from __future__ import annotations
 import hmac
 import secrets
+import sqlite3
 from functools import wraps
 from flask import Blueprint, current_app, jsonify, request, session
 
@@ -121,6 +122,8 @@ def register_po_blueprint(app, db_factory):
                 currency=str(payload.get("currency", "INR")),
             )
             return jsonify({"ok": True, "po_id": po_id, "status": "Pending"}), 201
+        except sqlite3.IntegrityError:
+            return _json_error("PO number already exists or conflicts with stored data", 409)
         except (KeyError, TypeError, ValueError, GateError) as exc:
             return _json_error(str(exc), 400)
         finally:
@@ -176,6 +179,8 @@ def register_po_blueprint(app, db_factory):
                 amount=payload["amount"], currency=str(payload.get("currency", "INR")),
             )
             return jsonify({"ok": True, "invoice_id": invoice_id}), 201
+        except sqlite3.IntegrityError:
+            return _json_error("Invoice number already exists or conflicts with stored data", 409)
         except (KeyError, TypeError, ValueError, GateError) as exc:
             return _json_error(str(exc), 400)
         finally:
