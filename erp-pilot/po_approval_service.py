@@ -70,6 +70,15 @@ def _money(value) -> Decimal:
         raise GateError("Amount must be a valid decimal")
     if not amount.is_finite() or amount <= 0:
         raise GateError("Amount must be greater than zero")
+    # The current pilot is INR-only: reject sub-paise precision and values
+    # beyond the supported 15-digit whole-rupee range. This also prevents
+    # SQLite REAL casts in the schema checks from silently becoming infinity.
+    exponent = amount.as_tuple().exponent
+    whole_digits = max(amount.adjusted() + 1, 1)
+    if exponent < -2:
+        raise GateError("INR amounts cannot have more than 2 decimal places")
+    if whole_digits > 15:
+        raise GateError("Amount exceeds the supported INR limit")
     return amount
 
 def create_customer_po(con, *, customer_id: int, po_number: str,
