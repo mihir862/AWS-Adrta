@@ -55,6 +55,8 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.login("admin")
         response = self.client.get("/api/erp/admin/customer-pos")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        self.assertIn("Cookie", response.headers.get("Vary", ""))
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(response.headers.get("Cross-Origin-Resource-Policy"), "same-origin")
         self.assertEqual(
