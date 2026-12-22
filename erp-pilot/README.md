@@ -9,6 +9,7 @@ This folder contains the tested, framework-neutral SQLite service layer for the 
 - Invoice creation is blocked unless the linked customer PO is approved.
 - Invoice, PO, estimate, customer, and currency relationships are checked.
 - Combined invoice total cannot exceed the approved PO amount.
+- The current pilot supports INR only; non-INR PO and invoice operations are rejected even when linked records use the same non-INR currency.
 - Customer invoice reads are scoped by customer ID; the caller must pass the authenticated session customer ID.
 
 ## Run tests
