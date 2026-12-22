@@ -90,6 +90,8 @@ def register_po_blueprint(app, db_factory):
     @bp.after_request
     def apply_security_headers(response):
         # Apply to API errors and JSON responses as well as the HTML dashboard.
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.vary.add("Cookie")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         response.headers.setdefault(
