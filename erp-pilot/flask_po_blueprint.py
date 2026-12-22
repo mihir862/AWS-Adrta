@@ -72,6 +72,8 @@ def register_po_blueprint(app, db_factory):
     @_csrf_required
     def submit_po():
         payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return _json_error("JSON body must be an object", 400)
         try:
             con = db()
             po_id = create_customer_po(
