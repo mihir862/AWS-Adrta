@@ -38,6 +38,8 @@ def _role_required(role):
         def wrapped(*args, **kwargs):
             if session.get("role") != role:
                 return _json_error("Forbidden", 403)
+            if role == "customer" and _session_customer_id() is None:
+                return _json_error("Customer account is not linked", 403)
             return fn(*args, **kwargs)
         return wrapped
     return decorate
