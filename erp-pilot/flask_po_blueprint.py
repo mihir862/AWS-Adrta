@@ -28,7 +28,12 @@ def _json_error(message: str, status: int):
 def _login_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        if not session.get("user_id") or session.get("role") not in {"admin", "customer"}:
+        user_id = session.get("user_id")
+        if (
+            not isinstance(user_id, str)
+            or not user_id.strip()
+            or session.get("role") not in {"admin", "customer"}
+        ):
             return _json_error("Authentication required", 401)
         return fn(*args, **kwargs)
     return wrapped
