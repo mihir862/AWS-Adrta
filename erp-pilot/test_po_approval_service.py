@@ -1,6 +1,6 @@
 import os, tempfile, unittest
 from po_approval_service import (connect, install_schema, create_customer_po,
-    review_customer_po, create_invoice, customer_invoices, GateError)
+    review_customer_po, create_invoice, customer_invoices, po_review_history, GateError)
 
 class ApprovalGateTests(unittest.TestCase):
     def setUp(self):
@@ -80,5 +80,32 @@ class ApprovalGateTests(unittest.TestCase):
     def test_po_estimate_customer_mismatch_blocked(self):
         with self.assertRaisesRegex(GateError, 'does not match estimate customer'):
             create_customer_po(self.db, customer_id=2, po_number='PO-B-X', estimate_id=11, amount=500)
+
+
+    def test_admin_po_reviews_create_audit_history(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved',
+                           admin_username='admin-1', note='Documents verified')
+        review_customer_po(self.db, po_id=self.po, status='Need More Info',
+                           admin_username='admin-2', note='Please resend signed PO')
+        history = po_review_history(self.db, self.po)
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]['previous_status'], 'Pending')
+        self.assertEqual(history[0]['new_status'], 'Approved')
+        self.assertEqual(history[0]['reviewed_by'], 'admin-1')
+        self.assertEqual(history[0]['review_note'], 'Documents verified')
+        self.assertEqual(history[1]['previous_status'], 'Approved')
+        self.assertEqual(history[1]['new_status'], 'Need More Info')
+
+    def test_missing_po_does_not_create_audit_event(self):
+        with self.assertRaisesRegex(GateError, 'Customer PO not found'):
+            review_customer_po(self.db, po_id=9999, status='Approved',
+                               admin_username='admin')
+        self.assertEqual(len(po_review_history(self.db, 9999)), 0)
+
+    def test_invalid_reviewer_identity_is_rejected(self):
+        with self.assertRaisesRegex(GateError, 'Reviewer identity is required'):
+            review_customer_po(self.db, po_id=self.po, status='Approved',
+                               admin_username='   ')
+        self.assertEqual(len(po_review_history(self.db, self.po)), 0)
 
 if __name__ == '__main__': unittest.main(verbosity=2)
