@@ -25,6 +25,7 @@ This repository is public. Do not commit credentials, customer data, OAuth token
 
 `flask_po_blueprint.py` exposes these routes when registered with the existing Flask app:
 
+- `GET /api/erp/dashboard` — serves the dashboard only to an authenticated admin or customer; response is marked no-store.
 - `GET /api/erp/session` — authenticated role and CSRF bootstrap for the dashboard.
 - `GET /api/erp/csrf-token` — authenticated session CSRF token.
 - `GET /api/erp/customer-pos` — customer-scoped PO list.
