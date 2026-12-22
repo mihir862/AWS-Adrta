@@ -37,6 +37,13 @@ class ApprovalGateTests(unittest.TestCase):
         with self.assertRaisesRegex(GateError, 'Total invoices cannot exceed'):
             create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=301)
 
+    def test_inr_amount_rejects_fractional_paise_and_oversized_values(self):
+        for amount in ("1.001", "9999999999999999", "1e20"):
+            with self.subTest(amount=amount):
+                with self.assertRaises(GateError):
+                    create_customer_po(self.db, customer_id=1, po_number="PO-LIMIT-" + amount,
+                                       estimate_id=11, amount=amount)
+
     def test_decimal_invoice_totals_use_exact_currency_arithmetic(self):
         po = create_customer_po(self.db, customer_id=1, po_number='PO-DECIMAL',
                                 estimate_id=11, amount='0.30')
