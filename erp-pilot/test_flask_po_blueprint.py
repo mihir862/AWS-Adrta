@@ -101,6 +101,20 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 403)
 
+    def test_wrong_csrf_token_blocks_all_write_routes(self):
+        wrong_headers = {"X-CSRF-Token": "attacker-controlled-token"}
+        self.login("customer", 1)
+        po_response = self.client.post("/api/erp/customer-pos", headers=wrong_headers,
+            json={"po_number": "PO-CSRF-WRONG", "estimate_id": 10, "amount": "100"})
+        invoice_response = self.client.post("/api/erp/invoices", headers=wrong_headers,
+            json={"invoice_number": "INV-CSRF-WRONG", "estimate_id": 10, "po_id": 1, "amount": "50"})
+        self.login("admin")
+        review_response = self.client.post("/api/erp/admin/customer-pos/1/review",
+            headers=wrong_headers, json={"status": "Approved"})
+        self.assertEqual(po_response.status_code, 403)
+        self.assertEqual(invoice_response.status_code, 403)
+        self.assertEqual(review_response.status_code, 403)
+
     def test_customer_po_starts_pending(self):
         self.login("customer", 1)
         response = self.client.post("/api/erp/customer-pos", headers={
