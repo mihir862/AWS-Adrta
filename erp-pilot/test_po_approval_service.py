@@ -27,6 +27,30 @@ class ApprovalGateTests(unittest.TestCase):
         review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'currency must match'):
             create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=500, currency='USD')
+
+    def test_customer_po_rejects_non_inr_currency(self):
+        self.db.execute(
+            "INSERT INTO estimates(id,customer_id,amount,currency) VALUES(33,1,'100','USD')"
+        )
+        self.db.commit()
+        with self.assertRaisesRegex(GateError, "Only INR currency is supported"):
+            create_customer_po(self.db, customer_id=1, po_number="PO-USD",
+                               estimate_id=33, amount="50", currency="USD")
+
+    def test_invoice_rejects_non_inr_currency_even_when_records_match(self):
+        self.db.execute(
+            "INSERT INTO estimates(id,customer_id,amount,currency) VALUES(33,1,'100','USD')"
+        )
+        cur = self.db.execute(
+            """INSERT INTO customer_purchase_orders
+               (customer_id,po_number,estimate_id,amount,currency,review_status)
+               VALUES(1,'PO-USD-APPROVED',33,'100','USD','Approved')"""
+        )
+        self.db.commit()
+        with self.assertRaisesRegex(GateError, "Only INR currency is supported"):
+            create_invoice(self.db, invoice_number="INV-USD", customer_id=1,
+                            estimate_id=33, po_id=cur.lastrowid,
+                            amount="50", currency="USD")
     def test_invoice_over_po_blocked(self):
         review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'cannot exceed'):
