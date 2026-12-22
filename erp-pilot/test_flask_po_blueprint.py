@@ -51,6 +51,21 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.login("admin")
         self.assertEqual(self.client.get("/api/erp/dashboard").status_code, 200)
 
+    def test_security_headers_apply_to_json_and_error_responses(self):
+        self.login("admin")
+        response = self.client.get("/api/erp/admin/customer-pos")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Cross-Origin-Resource-Policy"), "same-origin")
+        self.assertEqual(
+            response.headers.get("Permissions-Policy"),
+            "camera=(), microphone=(), geolocation=()",
+        )
+        self.login("customer", 1)
+        denied = self.client.get("/api/erp/admin/customer-pos")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.headers.get("X-Frame-Options"), "DENY")
+
     def test_unauthenticated_request_denied(self):
         self.assertEqual(self.client.get("/api/erp/invoices").status_code, 401)
 
