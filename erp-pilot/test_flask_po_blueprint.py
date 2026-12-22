@@ -100,6 +100,11 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["po_number"], "PO-A-ONLY")
 
+    def test_customer_reads_require_linked_customer_identity(self):
+        self.login("customer")
+        self.assertEqual(self.client.get("/api/erp/customer-pos").status_code, 403)
+        self.assertEqual(self.client.get("/api/erp/invoices").status_code, 403)
+
     def test_customer_invoice_endpoint_is_session_scoped(self):
         self.login("customer", 1)
         response = self.client.get("/api/erp/invoices")
