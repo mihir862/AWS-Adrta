@@ -115,6 +115,28 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(invoice_response.status_code, 403)
         self.assertEqual(review_response.status_code, 403)
 
+
+    def test_json_text_fields_reject_null_and_non_string_values(self):
+        self.login("customer", 1)
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+        bad_po = self.client.post("/api/erp/customer-pos", headers=headers, json={
+            "po_number": None, "estimate_id": 10, "amount": "100"
+        })
+        bad_invoice = self.client.post("/api/erp/invoices", headers=headers, json={
+            "invoice_number": {"unexpected": "object"}, "estimate_id": 10,
+            "po_id": 1, "amount": "50"
+        })
+        self.assertEqual(bad_po.status_code, 400)
+        self.assertIn("po_number must be text", bad_po.get_json()["error"])
+        self.assertEqual(bad_invoice.status_code, 400)
+        self.assertIn("invoice_number must be text", bad_invoice.get_json()["error"])
+
+        self.login("admin")
+        bad_review = self.client.post("/api/erp/admin/customer-pos/1/review",
+            headers=headers, json={"status": "Approved", "note": ["not", "text"]})
+        self.assertEqual(bad_review.status_code, 400)
+        self.assertIn("note must be text", bad_review.get_json()["error"])
+
     def test_customer_po_starts_pending(self):
         self.login("customer", 1)
         response = self.client.post("/api/erp/customer-pos", headers={
