@@ -63,3 +63,12 @@ These are test-client checks for this standalone blueprint. They are not evidenc
 To preview it inside the host app, serve this file from an authenticated route (for example, a route that returns the file from the `erp-pilot` directory after checking the user's session). Register the blueprint and use the same session cookie for the dashboard and API. Do not expose it as a public static page without the host app's access controls. The customer view lists only that session's POs; the admin view shows the review queue.
 
 The customer preview includes PO submission, customer-scoped PO status, invoice creation against an Approved PO, and customer-scoped invoice listing. The invoice form offers only POs returned to that customer and marked Approved; selecting a PO automatically fills its linked estimate and currency to reduce entry mistakes. The server remains authoritative for all approval, ownership, currency, and cumulative amount checks. The UI is an integration preview, not a hosted customer URL. It has not yet been wired into the existing ERP application's login, database schema, or deployment.
+
+
+## Document upload design (not implemented)
+
+See [DOCUMENT_UPLOAD_DESIGN.md](DOCUMENT_UPLOAD_DESIGN.md) for the proposed secure Estimate / Customer PO attachment workflow. It is a design only: no upload endpoint, private storage bucket, malware scanning service, or document download route exists yet. Storage ownership, encryption keys, backups, and retention rules must be approved before implementation.
+
+## Dashboard contract regression tests
+
+The CI suite also runs `test_dashboard_contract.py`. These lightweight checks verify that the browser dashboard calls the role-scoped PO history routes, renders the current audit fields, refreshes history after an admin review, sends CSRF tokens, and uses text nodes rather than HTML injection. They do not replace browser end-to-end, accessibility, or host-integration testing.
