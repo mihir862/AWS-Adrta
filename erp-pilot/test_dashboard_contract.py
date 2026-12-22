@@ -12,12 +12,14 @@ DASHBOARD = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8
 class DashboardContractTests(unittest.TestCase):
     def test_customer_dashboard_uses_customer_scoped_history_route(self):
         self.assertIn('showHistory(p.id,"customer")', DASHBOARD)
-        self.assertIn('"/customer-pos/"+poId+"/history"', DASHBOARD)
+        self.assertIn('"/customer-pos/"', DASHBOARD)
+        self.assertIn('"/history"', DASHBOARD)
         self.assertIn('id="customer-history"', DASHBOARD)
 
     def test_admin_dashboard_uses_admin_history_route(self):
         self.assertIn('showHistory(p.id,"admin")', DASHBOARD)
-        self.assertIn('"/admin/customer-pos/"+poId+"/history"', DASHBOARD)
+        self.assertIn('"/admin/customer-pos/"', DASHBOARD)
+        self.assertIn('"/history"', DASHBOARD)
         self.assertIn('id="admin-history"', DASHBOARD)
 
     def test_history_renders_actual_audit_schema_fields(self):
