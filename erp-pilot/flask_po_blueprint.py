@@ -52,6 +52,15 @@ def _csrf_required(fn):
         return fn(*args, **kwargs)
     return wrapped
 
+def _session_customer_id():
+    value = session.get("customer_id")
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
 def register_po_blueprint(app, db_factory):
     bp = Blueprint("erp_po", __name__, url_prefix="/api/erp")
 
@@ -70,12 +79,15 @@ def register_po_blueprint(app, db_factory):
     @bp.get("/customer-pos")
     @_role_required("customer")
     def customer_list_pos():
+        customer_id = _session_customer_id()
+        if customer_id is None:
+            return _json_error("Customer account is not linked", 403)
         con = db()
         try:
             rows = con.execute(
                 "SELECT id,po_number,estimate_id,amount,currency,review_status,review_note "
                 "FROM customer_purchase_orders WHERE customer_id=? ORDER BY id DESC",
-                (int(session["customer_id"]),)
+                (customer_id,)
             ).fetchall()
             return jsonify({"ok": True, "items": [dict(row) for row in rows]})
         finally:
@@ -170,9 +182,12 @@ def register_po_blueprint(app, db_factory):
     @bp.get("/invoices")
     @_role_required("customer")
     def customer_list_invoices():
+        customer_id = _session_customer_id()
+        if customer_id is None:
+            return _json_error("Customer account is not linked", 403)
         con = db()
         try:
-            rows = customer_invoices(con, int(session["customer_id"]))
+            rows = customer_invoices(con, customer_id)
             return jsonify({"ok": True, "items": [dict(row) for row in rows]})
         finally:
             con.close()
