@@ -173,5 +173,51 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["items"], [])
 
+
+    def test_admin_can_read_po_review_history_but_customer_cannot(self):
+        con = connect(self.tmp.name)
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(1,'PO-HISTORY-1',10,'500','INR','Pending')")
+        con.commit()
+        con.close()
+        self.login("admin")
+        reviewed = self.client.post("/api/erp/admin/customer-pos/1/review", headers={
+            "X-CSRF-Token": "test-csrf-token"
+        }, json={"status": "Approved", "note": "Verified"})
+        self.assertEqual(reviewed.status_code, 200)
+        history = self.client.get("/api/erp/admin/customer-pos/1/history")
+        self.assertEqual(history.status_code, 200)
+        items = history.get_json()["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["new_status"], "Approved")
+        self.assertEqual(items[0]["reviewed_by"], "test-user")
+        self.login("customer", 1)
+        self.assertEqual(
+            self.client.get("/api/erp/admin/customer-pos/1/history").status_code, 403
+        )
+
+    def test_customer_can_only_read_own_po_review_history(self):
+        con = connect(self.tmp.name)
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(1,'PO-HISTORY-A',10,'500','INR','Pending')")
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(2,'PO-HISTORY-B',20,'600','INR','Pending')")
+        con.commit()
+        con.close()
+        self.login("admin")
+        self.client.post("/api/erp/admin/customer-pos/1/review", headers={
+            "X-CSRF-Token": "test-csrf-token"
+        }, json={"status": "Need More Info", "note": "Please clarify"})
+        self.login("customer", 1)
+        own = self.client.get("/api/erp/customer-pos/1/history")
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(own.get_json()["items"][0]["new_status"], "Need More Info")
+        self.assertEqual(self.client.get("/api/erp/customer-pos/2/history").status_code, 404)
+
+    def test_unauthenticated_user_cannot_read_po_history(self):
+        self.assertEqual(
+            self.client.get("/api/erp/customer-pos/1/history").status_code, 401
+        )
+        self.assertEqual(
+            self.client.get("/api/erp/admin/customer-pos/1/history").status_code, 401
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
