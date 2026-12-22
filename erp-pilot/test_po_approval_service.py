@@ -109,6 +109,20 @@ class ApprovalGateTests(unittest.TestCase):
         )
         self.assertEqual(len(po_review_history(self.db, self.po)), 1)
 
+    def test_issued_invoice_also_blocks_need_more_info_transition(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        create_invoice(self.db, invoice_number='I-ISSUED-INFO', customer_id=1,
+                       estimate_id=11, po_id=self.po, amount=100)
+        with self.assertRaisesRegex(GateError, 'after an invoice has been issued'):
+            review_customer_po(self.db, po_id=self.po, status='Need More Info',
+                               admin_username='admin')
+        self.assertEqual(
+            self.db.execute('SELECT review_status FROM customer_purchase_orders WHERE id=?',
+                            (self.po,)).fetchone()[0],
+            'Approved'
+        )
+        self.assertEqual(len(po_review_history(self.db, self.po)), 1)
+
     def test_missing_po_does_not_create_audit_event(self):
         with self.assertRaisesRegex(GateError, 'Customer PO not found'):
             review_customer_po(self.db, po_id=9999, status='Approved',
