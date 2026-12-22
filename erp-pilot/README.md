@@ -20,3 +20,31 @@ python -m unittest -v test_po_approval_service.py
 This is a tested service-layer candidate, **not a deployed ERP and not yet integrated into the existing Flask app**. It has no login routes or web UI. Before customer use, integrate it with authenticated Flask routes, add CSRF protection, remove default credentials, use secret-managed keys/passwords, and pass the complete Flask route/security and customer-isolation test suite.
 
 This repository is public. Do not commit credentials, customer data, OAuth tokens, or other secrets here.
+
+## Flask API adapter (pilot candidate)
+
+`flask_po_blueprint.py` exposes these routes when registered with the existing Flask app:
+
+- `GET /api/erp/csrf-token` — authenticated session CSRF token.
+- `POST /api/erp/customer-pos` — customer submits a PO; it is created as Pending.
+- `GET /api/erp/admin/customer-pos` — admin review queue.
+- `POST /api/erp/admin/customer-pos/<id>/review` — admin approves/rejects/requests information.
+- `POST /api/erp/invoices` and `GET /api/erp/invoices` — customer invoice operations.
+
+Registration example (adapt database path and factory to the real application):
+
+```python
+from flask_po_blueprint import register_po_blueprint
+register_po_blueprint(app, lambda: sqlite3.connect(DATABASE_PATH))
+```
+
+The host application must authenticate users and set `session["user_id"]`, `session["role"]`, and (for customers) `session["customer_id"]`. It must use a strong secret from environment/secret storage, secure cookie settings, and rotate the CSRF token on login/logout. Do not deploy this adapter until it has been integrated against the real app's schema and session model.
+
+## Flask adapter tests
+
+```powershell
+python -m pip install Flask
+python -m unittest -v test_flask_po_blueprint.py
+```
+
+These are test-client checks for this standalone blueprint. They are not evidence that the existing production Flask app has been integrated or deployed.
