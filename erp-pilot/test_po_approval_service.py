@@ -72,6 +72,28 @@ class ApprovalGateTests(unittest.TestCase):
             create_customer_po(self.db, customer_id=1, po_number="PO-BAD-EST",
                                estimate_id=11, amount="100")
 
+    def test_service_rejects_non_text_po_number_and_currency(self):
+        for po_number, currency in ((None, "INR"), ("PO-BAD", []), ("   ", "INR")):
+            with self.subTest(po_number=po_number, currency=currency):
+                with self.assertRaises(GateError):
+                    create_customer_po(self.db, customer_id=1, po_number=po_number,
+                                       estimate_id=11, amount="100", currency=currency)
+
+    def test_service_rejects_non_text_review_status(self):
+        for status in (None, [], {}):
+            with self.subTest(status=status):
+                with self.assertRaises(GateError):
+                    review_customer_po(self.db, po_id=self.po, status=status,
+                                       admin_username="admin")
+
+    def test_service_rejects_non_text_invoice_number_and_currency(self):
+        review_customer_po(self.db, po_id=self.po, status="Approved", admin_username="admin")
+        for invoice_number, currency in ((None, "INR"), ("INV-BAD", {}), ("  ", "INR")):
+            with self.subTest(invoice_number=invoice_number, currency=currency):
+                with self.assertRaises(GateError):
+                    create_invoice(self.db, invoice_number=invoice_number, customer_id=1,
+                                   estimate_id=11, po_id=self.po, amount="10", currency=currency)
+
     def test_po_amount_cannot_exceed_linked_estimate(self):
         with self.assertRaisesRegex(GateError, 'cannot exceed linked estimate'):
             create_customer_po(self.db, customer_id=1, po_number='PO-OVER-ESTIMATE',
