@@ -72,7 +72,7 @@ def _session_customer_id():
     if value is None:
         return None
     try:
-        return int(value)
+        return _positive_int(value, "customer_id")
     except (TypeError, ValueError):
         return None
 
