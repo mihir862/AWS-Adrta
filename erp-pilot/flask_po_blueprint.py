@@ -1,0 +1,152 @@
+"""Optional Flask blueprint for the ERP PO approval service.
+
+Integration contract:
+- Register with register_po_blueprint(app, db_factory).
+- Existing login code must set session["role"] to "admin" or "customer"
+  and session["customer_id"] for customers.
+- Existing login code must rotate session["csrf_token"] after authentication.
+- Every POST checks X-CSRF-Token using constant-time comparison.
+- db_factory must return a sqlite3.Connection to the database containing the
+  customer/estimate tables expected by po_approval_service.install_schema().
+"""
+from __future__ import annotations
+import hmac
+import secrets
+from functools import wraps
+from flask import Blueprint, current_app, jsonify, request, session
+
+from po_approval_service import (
+    GateError, connect, create_customer_po, review_customer_po,
+    create_invoice, customer_invoices,
+)
+
+def _json_error(message: str, status: int):
+    return jsonify({"ok": False, "error": message}), status
+
+def _login_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id") or session.get("role") not in {"admin", "customer"}:
+            return _json_error("Authentication required", 401)
+        return fn(*args, **kwargs)
+    return wrapped
+
+def _role_required(role):
+    def decorate(fn):
+        @_login_required
+        @wraps(fn)
+        def wrapped(*args, **kwargs):
+            if session.get("role") != role:
+                return _json_error("Forbidden", 403)
+            return fn(*args, **kwargs)
+        return wrapped
+    return decorate
+
+def _csrf_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        expected = session.get("csrf_token")
+        supplied = request.headers.get("X-CSRF-Token", "")
+        if not expected or not supplied or not hmac.compare_digest(str(expected), str(supplied)):
+            return _json_error("CSRF validation failed", 403)
+        return fn(*args, **kwargs)
+    return wrapped
+
+def register_po_blueprint(app, db_factory):
+    bp = Blueprint("erp_po", __name__, url_prefix="/api/erp")
+
+    def db():
+        return db_factory()
+
+    @bp.get("/csrf-token")
+    @_login_required
+    def csrf_token():
+        token = session.get("csrf_token")
+        if not token:
+            token = secrets.token_urlsafe(32)
+            session["csrf_token"] = token
+        return jsonify({"csrf_token": token})
+
+    @bp.post("/customer-pos")
+    @_role_required("customer")
+    @_csrf_required
+    def submit_po():
+        payload = request.get_json(silent=True) or {}
+        try:
+            con = db()
+            po_id = create_customer_po(
+                con, customer_id=int(session["customer_id"]),
+                po_number=str(payload.get("po_number", "")).strip(),
+                estimate_id=int(payload["estimate_id"]),
+                amount=payload["amount"],
+                currency=str(payload.get("currency", "INR")),
+            )
+            return jsonify({"ok": True, "po_id": po_id, "status": "Pending"}), 201
+        except (KeyError, TypeError, ValueError, GateError) as exc:
+            return _json_error(str(exc), 400)
+        finally:
+            if "con" in locals():
+                con.close()
+
+    @bp.get("/admin/customer-pos")
+    @_role_required("admin")
+    def admin_list_pos():
+        con = db()
+        try:
+            rows = con.execute(
+                "SELECT id,customer_id,po_number,estimate_id,amount,currency,review_status,reviewed_by,review_note "
+                "FROM customer_purchase_orders ORDER BY id DESC"
+            ).fetchall()
+            return jsonify({"ok": True, "items": [dict(row) for row in rows]})
+        finally:
+            con.close()
+
+    @bp.post("/admin/customer-pos/<int:po_id>/review")
+    @_role_required("admin")
+    @_csrf_required
+    def admin_review_po(po_id):
+        payload = request.get_json(silent=True) or {}
+        con = db()
+        try:
+            review_customer_po(
+                con, po_id=po_id, status=str(payload.get("status", "")),
+                admin_username=str(session.get("user_id")),
+                note=str(payload.get("note", "")),
+            )
+            return jsonify({"ok": True, "po_id": po_id, "status": payload["status"]})
+        except (KeyError, TypeError, ValueError, GateError) as exc:
+            return _json_error(str(exc), 400)
+        finally:
+            con.close()
+
+    @bp.post("/invoices")
+    @_role_required("customer")
+    @_csrf_required
+    def customer_create_invoice():
+        payload = request.get_json(silent=True) or {}
+        con = db()
+        try:
+            invoice_id = create_invoice(
+                con, invoice_number=str(payload.get("invoice_number", "")).strip(),
+                customer_id=int(session["customer_id"]),
+                estimate_id=int(payload["estimate_id"]), po_id=int(payload["po_id"]),
+                amount=payload["amount"], currency=str(payload.get("currency", "INR")),
+            )
+            return jsonify({"ok": True, "invoice_id": invoice_id}), 201
+        except (KeyError, TypeError, ValueError, GateError) as exc:
+            return _json_error(str(exc), 400)
+        finally:
+            con.close()
+
+    @bp.get("/invoices")
+    @_role_required("customer")
+    def customer_list_invoices():
+        con = db()
+        try:
+            rows = customer_invoices(con, int(session["customer_id"]))
+            return jsonify({"ok": True, "items": [dict(row) for row in rows]})
+        finally:
+            con.close()
+
+    app.register_blueprint(bp)
+    return bp
