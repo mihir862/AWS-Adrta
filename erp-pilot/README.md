@@ -48,3 +48,11 @@ python -m unittest -v test_flask_po_blueprint.py
 ```
 
 These are test-client checks for this standalone blueprint. They are not evidence that the existing production Flask app has been integrated or deployed.
+
+## Dashboard UI (integration preview)
+
+`dashboard.html` is a role-aware browser UI for the PO workflow. It calls the Flask blueprint endpoints under `/api/erp` and relies on the host application's existing authenticated session; it does **not** implement login, account provisioning, password reset, or production session management.
+
+To preview it inside the host app, serve this file from an authenticated route (for example, a route that returns the file from the `erp-pilot` directory after checking the user's session). Register the blueprint and use the same session cookie for the dashboard and API. Do not expose it as a public static page without the host app's access controls. The customer view lists only that session's POs; the admin view shows the review queue.
+
+The UI is an integration preview, not a hosted customer URL. It has not yet been wired into the existing ERP application's login, database schema, or deployment.
