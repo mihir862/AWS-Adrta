@@ -56,6 +56,17 @@ def _csrf_required(fn):
         return fn(*args, **kwargs)
     return wrapped
 
+def _positive_int(value, field_name):
+    """Parse a positive integer ID without silently truncating floats or bools."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{field_name} must be a positive integer")
+    if isinstance(value, str) and not value.isdecimal():
+        raise ValueError(f"{field_name} must be a positive integer")
+    parsed = int(value)
+    if parsed <= 0:
+        raise ValueError(f"{field_name} must be a positive integer")
+    return parsed
+
 def _session_customer_id():
     value = session.get("customer_id")
     if value is None:
@@ -146,7 +157,7 @@ def register_po_blueprint(app, db_factory):
             po_id = create_customer_po(
                 con, customer_id=int(session["customer_id"]),
                 po_number=str(payload.get("po_number", "")).strip(),
-                estimate_id=int(payload["estimate_id"]),
+                estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),
                 amount=payload["amount"],
                 currency=str(payload.get("currency", "INR")),
             )
@@ -240,7 +251,7 @@ def register_po_blueprint(app, db_factory):
             invoice_id = create_invoice(
                 con, invoice_number=str(payload.get("invoice_number", "")).strip(),
                 customer_id=int(session["customer_id"]),
-                estimate_id=int(payload["estimate_id"]), po_id=int(payload["po_id"]),
+                estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),\n                po_id=_positive_int(payload["po_id"], "po_id"),
                 amount=payload["amount"], currency=str(payload.get("currency", "INR")),
             )
             return jsonify({"ok": True, "invoice_id": invoice_id}), 201
