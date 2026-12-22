@@ -80,6 +80,26 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         }, json=["not", "an", "object"])
         self.assertEqual(response.status_code, 400)
 
+    def test_session_endpoint_returns_role_and_csrf(self):
+        self.login("customer", 1)
+        response = self.client.get("/api/erp/session")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["role"], "customer")
+        self.assertTrue(response.get_json()["csrf_token"])
+
+    def test_customer_po_list_is_scoped_to_session_customer(self):
+        con = connect(self.tmp.name)
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(1,'PO-A-ONLY',10,'500','INR','Pending')")
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(2,'PO-B-ONLY',20,'600','INR','Pending')")
+        con.commit()
+        con.close()
+        self.login("customer", 1)
+        response = self.client.get("/api/erp/customer-pos")
+        self.assertEqual(response.status_code, 200)
+        items = response.get_json()["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["po_number"], "PO-A-ONLY")
+
     def test_customer_invoice_endpoint_is_session_scoped(self):
         self.login("customer", 1)
         response = self.client.get("/api/erp/invoices")
