@@ -36,6 +36,17 @@ def install_schema(con: sqlite3.Connection) -> None:
       reviewed_by TEXT, review_note TEXT,
       CHECK(CAST(amount AS REAL) >= 0)
     );
+    CREATE TABLE IF NOT EXISTS po_review_audit(
+      id INTEGER PRIMARY KEY,
+      po_id INTEGER NOT NULL REFERENCES customer_purchase_orders(id),
+      previous_status TEXT NOT NULL,
+      new_status TEXT NOT NULL CHECK(new_status IN ('Approved','Rejected','Need More Info')),
+      reviewed_by TEXT NOT NULL,
+      review_note TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_po_review_audit_po_id
+      ON po_review_audit(po_id, id);
     CREATE TABLE IF NOT EXISTS pilot_invoices(
       id INTEGER PRIMARY KEY, invoice_number TEXT NOT NULL UNIQUE,
       customer_id INTEGER NOT NULL REFERENCES customers(id),
@@ -86,15 +97,36 @@ def review_customer_po(con, *, po_id: int, status: str, admin_username: str,
                        note: str = "") -> None:
     if status not in VALID_REVIEW_STATES or status == "Pending":
         raise GateError("Admin review must be Approved, Rejected, or Need More Info")
-    if not admin_username:
+    if not isinstance(admin_username, str) or not admin_username.strip():
         raise GateError("Reviewer identity is required")
-    cur = con.execute("""UPDATE customer_purchase_orders
-      SET review_status=?, reviewed_by=?, review_note=? WHERE id=?""",
-      (status, admin_username, note, po_id))
-    if cur.rowcount != 1:
+    if not isinstance(note, str):
+        raise GateError("Review note must be text")
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        current = con.execute(
+            "SELECT review_status FROM customer_purchase_orders WHERE id=?", (po_id,)
+        ).fetchone()
+        if not current:
+            raise GateError("Customer PO not found")
+        previous_status = current["review_status"]
+        con.execute("""UPDATE customer_purchase_orders
+          SET review_status=?, reviewed_by=?, review_note=? WHERE id=?""",
+          (status, admin_username.strip(), note, po_id))
+        con.execute("""INSERT INTO po_review_audit
+          (po_id,previous_status,new_status,reviewed_by,review_note)
+          VALUES(?,?,?,?,?)""",
+          (po_id, previous_status, status, admin_username.strip(), note))
+        con.commit()
+    except Exception:
         con.rollback()
-        raise GateError("Customer PO not found")
-    con.commit()
+        raise
+
+def po_review_history(con, po_id: int):
+    """Return review events for a PO; callers must authorize access."""
+    return con.execute(
+        "SELECT id,po_id,previous_status,new_status,reviewed_by,review_note,reviewed_at "
+        "FROM po_review_audit WHERE po_id=? ORDER BY id", (po_id,)
+    ).fetchall()
 
 def create_invoice(con, *, invoice_number: str, customer_id: int,
                    estimate_id: int, po_id: int, amount, currency: str = "INR") -> int:
