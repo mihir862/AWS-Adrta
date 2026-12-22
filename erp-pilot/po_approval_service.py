@@ -109,6 +109,15 @@ def review_customer_po(con, *, po_id: int, status: str, admin_username: str,
         if not current:
             raise GateError("Customer PO not found")
         previous_status = current["review_status"]
+        # Once an invoice exists, preserve the approved PO state. Reversing it
+        # would make issued financial records appear to rely on a rejected PO.
+        if previous_status == "Approved" and status != "Approved":
+            issued = con.execute(
+                "SELECT 1 FROM pilot_invoices WHERE customer_po_id=? LIMIT 1",
+                (po_id,)
+            ).fetchone()
+            if issued:
+                raise GateError("PO status cannot be changed after an invoice has been issued")
         con.execute("""UPDATE customer_purchase_orders
           SET review_status=?, reviewed_by=?, review_note=? WHERE id=?""",
           (status, admin_username.strip(), note, po_id))
