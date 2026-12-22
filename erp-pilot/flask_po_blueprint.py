@@ -19,7 +19,7 @@ from flask import Blueprint, current_app, jsonify, request, send_file, session
 
 from po_approval_service import (
     GateError, connect, create_customer_po, review_customer_po,
-    create_invoice, customer_invoices,
+    create_invoice, customer_invoices, po_review_history,
 )
 
 def _json_error(message: str, status: int):
@@ -169,6 +169,42 @@ def register_po_blueprint(app, db_factory):
                 "FROM customer_purchase_orders ORDER BY id DESC"
             ).fetchall()
             return jsonify({"ok": True, "items": [dict(row) for row in rows]})
+        finally:
+            con.close()
+
+    @bp.get("/customer-pos/<int:po_id>/history")
+    @_role_required("customer")
+    def customer_po_history(po_id):
+        customer_id = _session_customer_id()
+        con = db()
+        try:
+            owned = con.execute(
+                "SELECT 1 FROM customer_purchase_orders WHERE id=? AND customer_id=?",
+                (po_id, customer_id)
+            ).fetchone()
+            if not owned:
+                return _json_error("Customer PO not found", 404)
+            return jsonify({
+                "ok": True,
+                "items": [dict(row) for row in po_review_history(con, po_id)]
+            })
+        finally:
+            con.close()
+
+    @bp.get("/admin/customer-pos/<int:po_id>/history")
+    @_role_required("admin")
+    def admin_po_history(po_id):
+        con = db()
+        try:
+            exists = con.execute(
+                "SELECT 1 FROM customer_purchase_orders WHERE id=?", (po_id,)
+            ).fetchone()
+            if not exists:
+                return _json_error("Customer PO not found", 404)
+            return jsonify({
+                "ok": True,
+                "items": [dict(row) for row in po_review_history(con, po_id)]
+            })
         finally:
             con.close()
 
