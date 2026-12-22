@@ -29,9 +29,11 @@ This repository is public. Do not commit credentials, customer data, OAuth token
 - `GET /api/erp/csrf-token` — authenticated session CSRF token.
 - `GET /api/erp/customer-pos` — customer-scoped PO list.
 - `POST /api/erp/customer-pos` — customer submits a PO; it is created as Pending.
+  - Duplicate PO numbers return HTTP `409 Conflict`.
 - `GET /api/erp/admin/customer-pos` — admin review queue.
 - `POST /api/erp/admin/customer-pos/<id>/review` — admin approves/rejects/requests information.
 - `POST /api/erp/invoices` and `GET /api/erp/invoices` — customer invoice operations.
+  - Duplicate invoice numbers return HTTP `409 Conflict`.
 
 Registration example (adapt database path and factory to the real application):
 
