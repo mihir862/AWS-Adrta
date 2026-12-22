@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Early Access — Public Preview</title>
+<style>
+:root{font-family:Inter,system-ui,Segoe UI,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}.top{background:#172b4d;color:white;padding:22px max(20px,calc((100% - 1100px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top small{color:#c8d4e6}.wrap{max-width:1100px;margin:26px auto;padding:0 18px}.notice{background:#fff8df;border:1px solid #f1d98b;border-radius:12px;padding:13px 16px;margin-bottom:18px;font-size:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.card{background:white;border:1px solid #e5e9f0;border-radius:14px;padding:18px;box-shadow:0 2px 8px #1b2b4a0a}.muted{color:#68758a;font-size:13px}.num{font-size:28px;font-weight:750;margin:8px 0}.tag{display:inline-block;padding:5px 9px;border-radius:20px;background:#edf2ff;color:#314e8c;font-size:12px}.section{margin:24px 0 12px}input,select,button{font:inherit;padding:10px;border:1px solid #d6dce6;border-radius:8px}button{background:#244b86;color:white;border:0;cursor:pointer}button.secondary{background:#e9eef7;color:#21334f}form{display:flex;gap:8px;flex-wrap:wrap}form input{flex:1;min-width:130px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #edf0f4;font-size:14px}th{color:#68758a;font-weight:600}.status{font-size:12px;border-radius:14px;padding:4px 8px;background:#fff1d8;color:#855600}.foot{padding:20px 0;color:#7a8495;font-size:12px}
+</style>
+</head>
+<body>
+<header class="top"><div><strong>ERP Early Access</strong><br><small>Estimate · PO · Invoice · Reminders</small></div><span class="tag">PUBLIC PREVIEW · DEMO DATA ONLY</span></header>
+<main class="wrap">
+<div class="notice"><strong>Preview only:</strong> This public page uses sample data in this browser. Zoho Mail, live Excel/OneDrive sync, user login, and the production database are not connected yet. Do not enter customer or confidential information.</div>
+<div class="grid">
+<div class="card"><div class="muted">Estimates tracked</div><div class="num" id="estimateCount">2</div><span class="tag">Basic tracking</span></div>
+<div class="card"><div class="muted">Purchase orders</div><div class="num" id="poCount">2</div><span class="tag">Pending / approved</span></div>
+<div class="card"><div class="muted">Invoices</div><div class="num" id="invoiceCount">1</div><span class="tag">Basic tracking</span></div>
+<div class="card"><div class="muted">Reminders due</div><div class="num" id="reminderCount">1</div><span class="tag">Browser demo</span></div>
+</div>
+<h3 class="section">Connections</h3>
+<div class="grid">
+<div class="card"><strong>Excel reminders</strong><p class="muted">CSV import/export compatible with Excel. Demo reminders are saved in this browser only.</p><span class="status">Local demo ready</span></div>
+<div class="card"><strong>Zoho Mail</strong><p class="muted">Email alerts and message matching will be connected after OAuth setup.</p><span class="status">Connection pending</span></div>
+<div class="card"><strong>Cloud database & login</strong><p class="muted">Required before customer records or multi-user access.</p><span class="status">Not connected</span></div>
+</div>
+<h3 class="section">Reminder list</h3>
+<div class="card">
+<form id="addForm"><input id="client" placeholder="Client (demo only)" required><input id="task" placeholder="Reminder / follow-up" required><input id="due" type="date" required><button>Add reminder</button></form>
+<div style="overflow:auto;margin-top:14px"><table><thead><tr><th>Client</th><th>Follow-up</th><th>Due date</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="secondary" id="export">Export CSV for Excel</button><label class="secondary" style="padding:10px;border-radius:8px;cursor:pointer">Import CSV <input id="import" type="file" accept=".csv,text/csv" hidden></label><button class="secondary" id="reset">Reset sample</button></div>
+<p class="muted">CSV columns: Client, Reminder, Due Date, Status. Data stays in this browser until exported.</p>
+</div>
+<h3 class="section">Estimate · PO · Invoice snapshot</h3>
+<div class="card"><table><thead><tr><th>Client</th><th>Estimate</th><th>PO</th><th>Invoice</th></tr></thead><tbody><tr><td>Sample Client A</td><td>₹25,000 · Draft</td><td>PO-101 · Pending</td><td>—</td></tr><tr><td>Sample Client B</td><td>₹18,000 · Sent</td><td>PO-102 · Approved</td><td>INV-01 · ₹8,000</td></tr></tbody></table></div>
+<div class="foot">ERP Early Access Preview · Version 0.1 · Sample records only · No production access</div>
+</main>
+<script>
+const seed=[{client:"Sample Client A",task:"Confirm PO",due:"2026-12-24",status:"Pending"}];
+let items=JSON.parse(localStorage.getItem("erpPreviewReminders")||"null")||seed;
+function save(){localStorage.setItem("erpPreviewReminders",JSON.stringify(items));render()}
+function render(){document.getElementById("rows").innerHTML="";items.forEach((x,i)=>{const tr=document.createElement("tr");[x.client,x.task,x.due,x.status].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});document.getElementById("rows").appendChild(tr)});document.getElementById("reminderCount").textContent=items.length}
+document.getElementById("addForm").addEventListener("submit",e=>{e.preventDefault();items.push({client:client.value,task:task.value,due:due.value,status:"Pending"});save();e.target.reset()});
+document.getElementById("export").onclick=()=>{const q=v=>'"'+String(v??"").replaceAll('"','""')+'"';const csv=[["Client","Reminder","Due Date","Status"],...items.map(x=>[x.client,x.task,x.due,x.status])].map(r=>r.map(q).join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="erp-reminders.csv";a.click();URL.revokeObjectURL(a.href)};
+document.getElementById("import").onchange=async e=>{const t=await e.target.files[0].text();const lines=t.split(/\r?\n/).slice(1).filter(Boolean);items=lines.map(line=>{const c=line.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)||[];const vals=c.map(v=>v.replace(/,$/,"").replace(/^"|"$/g,"").replaceAll('""','"'));return {client:vals[0]||"",task:vals[1]||"",due:vals[2]||"",status:vals[3]||"Pending"}});save();e.target.value=""};
+document.getElementById("reset").onclick=()=>{items=seed;save()};render();
+</script>
+</body></html>
