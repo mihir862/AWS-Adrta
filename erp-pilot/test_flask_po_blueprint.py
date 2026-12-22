@@ -59,6 +59,27 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.get_json()["status"], "Pending")
 
+    def test_customer_without_session_customer_id_cannot_submit_po(self):
+        self.login("customer")
+        response = self.client.post("/api/erp/customer-pos", headers={
+            "X-CSRF-Token": "test-csrf-token"
+        }, json={"po_number": "PO-NO-CUSTOMER", "estimate_id": 10, "amount": "500"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_admin_review_requires_csrf(self):
+        self.login("admin")
+        response = self.client.post("/api/erp/admin/customer-pos/1/review", json={
+            "status": "Approved"
+        })
+        self.assertEqual(response.status_code, 403)
+
+    def test_invalid_json_shape_returns_client_error(self):
+        self.login("customer", 1)
+        response = self.client.post("/api/erp/customer-pos", headers={
+            "X-CSRF-Token": "test-csrf-token"
+        }, json=["not", "an", "object"])
+        self.assertEqual(response.status_code, 400)
+
     def test_customer_invoice_endpoint_is_session_scoped(self):
         self.login("customer", 1)
         response = self.client.get("/api/erp/invoices")
