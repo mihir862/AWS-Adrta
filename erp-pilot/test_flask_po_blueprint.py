@@ -43,6 +43,9 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertIn(b"Customer", response.data)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIn("frame-ancestors 'none'", response.headers.get("Content-Security-Policy", ""))
+        self.assertIn("default-src 'self'", response.headers.get("Content-Security-Policy", ""))
 
     def test_authenticated_admin_can_open_dashboard(self):
         self.login("admin")
