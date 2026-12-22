@@ -65,6 +65,11 @@ class ApprovalGateTests(unittest.TestCase):
         create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
         self.assertEqual(len(customer_invoices(self.db, 2)), 0)
         self.assertEqual(len(customer_invoices(self.db, 1)), 1)
+    def test_po_amount_cannot_exceed_linked_estimate(self):
+        with self.assertRaisesRegex(GateError, 'cannot exceed linked estimate'):
+            create_customer_po(self.db, customer_id=1, po_number='PO-OVER-ESTIMATE',
+                               estimate_id=11, amount='1000.01')
+
     def test_po_estimate_customer_mismatch_blocked(self):
         with self.assertRaisesRegex(GateError, 'does not match estimate customer'):
             create_customer_po(self.db, customer_id=2, po_number='PO-B-X', estimate_id=11, amount=500)
