@@ -112,6 +112,28 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/erp/customer-pos").status_code, 403)
         self.assertEqual(self.client.get("/api/erp/invoices").status_code, 403)
 
+    def test_duplicate_po_number_returns_conflict(self):
+        self.login("customer", 1)
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+        payload = {"po_number": "PO-DUPLICATE", "estimate_id": 10, "amount": "500"}
+        self.assertEqual(self.client.post("/api/erp/customer-pos", headers=headers, json=payload).status_code, 201)
+        response = self.client.post("/api/erp/customer-pos", headers=headers, json=payload)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("already exists", response.get_json()["error"])
+
+    def test_duplicate_invoice_number_returns_conflict(self):
+        con = connect(self.tmp.name)
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(1,'PO-INV-DUP',10,'500','INR','Approved')")
+        con.commit()
+        con.close()
+        self.login("customer", 1)
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+        payload = {"invoice_number": "INV-DUPLICATE", "estimate_id": 10, "po_id": 1, "amount": "100"}
+        self.assertEqual(self.client.post("/api/erp/invoices", headers=headers, json=payload).status_code, 201)
+        response = self.client.post("/api/erp/invoices", headers=headers, json=payload)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("already exists", response.get_json()["error"])
+
     def test_customer_invoice_endpoint_is_session_scoped(self):
         self.login("customer", 1)
         response = self.client.get("/api/erp/invoices")
