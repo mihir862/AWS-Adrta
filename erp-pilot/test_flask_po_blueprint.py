@@ -66,10 +66,15 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.login("customer", 1)
         denied = self.client.get("/api/erp/admin/customer-pos")
         self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.headers.get("Cache-Control"), "no-store")
+        self.assertIn("Cookie", denied.headers.get("Vary", ""))
         self.assertEqual(denied.headers.get("X-Frame-Options"), "DENY")
 
-    def test_unauthenticated_request_denied(self):
-        self.assertEqual(self.client.get("/api/erp/invoices").status_code, 401)
+    def test_unauthenticated_request_denied_without_caching(self):
+        response = self.client.get("/api/erp/invoices")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        self.assertIn("Cookie", response.headers.get("Vary", ""))
 
     def test_invalid_user_identity_is_rejected(self):
         for invalid_user_id in ("", "   ", 123, True):
