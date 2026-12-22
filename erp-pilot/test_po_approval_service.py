@@ -23,7 +23,7 @@ class ApprovalGateTests(unittest.TestCase):
         review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'customer must match'):
             create_invoice(self.db, invoice_number='I-2', customer_id=2, estimate_id=22, po_id=self.po, amount=500)
-    def test_wrong_estimate_blocked(self):
+    def test_currency_mismatch_blocked(self):
         review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'currency must match'):
             create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=500, currency='USD')
