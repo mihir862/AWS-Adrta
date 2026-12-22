@@ -77,6 +77,13 @@ def register_po_blueprint(app, db_factory):
         response = send_file(Path(__file__).with_name("dashboard.html"), max_age=0)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+            "img-src 'self' data:; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'none'"
+        )
         return response
 
     @bp.get("/session")
