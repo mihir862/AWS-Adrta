@@ -69,6 +69,16 @@ class FlaskPOBlueprintTests(unittest.TestCase):
     def test_unauthenticated_request_denied(self):
         self.assertEqual(self.client.get("/api/erp/invoices").status_code, 401)
 
+    def test_invalid_user_identity_is_rejected(self):
+        for invalid_user_id in ("", "   ", 123, True):
+            with self.client.session_transaction() as sess:
+                sess["user_id"] = invalid_user_id
+                sess["role"] = "admin"
+            response = self.client.get("/api/erp/admin/customer-pos")
+            self.assertEqual(
+                response.status_code, 401, msg=f"user_id={invalid_user_id!r}"
+            )
+
     def test_customer_cannot_access_admin_queue(self):
         self.login("customer", 1)
         self.assertEqual(self.client.get("/api/erp/admin/customer-pos").status_code, 403)
