@@ -11,10 +11,11 @@ Integration contract:
 """
 from __future__ import annotations
 import hmac
+from pathlib import Path
 import secrets
 import sqlite3
 from functools import wraps
-from flask import Blueprint, current_app, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request, send_file, session
 
 from po_approval_service import (
     GateError, connect, create_customer_po, review_customer_po,
@@ -69,6 +70,14 @@ def register_po_blueprint(app, db_factory):
 
     def db():
         return db_factory()
+
+    @bp.get("/dashboard")
+    @_login_required
+    def dashboard():
+        response = send_file(Path(__file__).with_name("dashboard.html"), max_age=0)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @bp.get("/session")
     @_login_required
