@@ -99,3 +99,14 @@ The ABC Hotel row (Estimate 2026-12-08, AC Maintenance, INR 25,000, PO-ABC-101 d
 - No device filesystem inspection or host deployment was possible while devices were offline.
 - No new deployable ERP host was discovered in the connected repository search.
 - Next required input/access boundary: the actual ERP repository name or hosting provider/app URL and an authorized live host connection. Until that is available, do not guess a host, deploy the wrong repository, or claim a live backend.
+
+
+### 2026-12-23 — Confirmed business-system ownership split
+- Owner confirmed the intended system-of-record architecture:
+  - **Zoho Books is the source system for creating Estimates and Invoices.** ERP should read/sync their details and statuses; do not build duplicate Estimate/Invoice creation workflows in ERP in the initial scope.
+  - **Gmail is the client communication channel.** ERP should associate incoming/outgoing client emails and replies with the relevant client, Estimate, PO, Invoice, and follow-up record where matching is reliable.
+  - **ERP is the coordination and control dashboard.** It should consolidate Zoho Books records and Gmail communication, track PO receipt/review/status, reminders, follow-ups, pending work, and client-level visibility.
+- Intended flow: Zoho Books (Estimate/Invoice) + Gmail (client emails/PO correspondence) -> ERP dashboard (matching, PO tracking, reminders, follow-up and consolidated status).
+- This is a confirmed design decision, **not a claim that Zoho Books or Gmail is currently connected**. OAuth/API integration, field mapping, matching rules, sync direction, error handling, and end-to-end tests remain pending.
+- Keep automated outgoing replies disabled until the owner approves the rules and test mailbox.
+- Next implementation step after the real host/runtime blocker is resolved: define Zoho Books Estimate/Invoice read-sync and Gmail thread/attachment association separately, then map both into a common ERP client/work-item model.
