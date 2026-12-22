@@ -33,6 +33,21 @@ class FlaskPOBlueprintTests(unittest.TestCase):
                 sess["customer_id"] = customer_id
             sess["csrf_token"] = "test-csrf-token"
 
+    def test_dashboard_requires_login(self):
+        self.assertEqual(self.client.get("/api/erp/dashboard").status_code, 401)
+
+    def test_authenticated_customer_can_open_dashboard_without_caching(self):
+        self.login("customer", 1)
+        response = self.client.get("/api/erp/dashboard")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Customer", response.data)
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+
+    def test_authenticated_admin_can_open_dashboard(self):
+        self.login("admin")
+        self.assertEqual(self.client.get("/api/erp/dashboard").status_code, 200)
+
     def test_unauthenticated_request_denied(self):
         self.assertEqual(self.client.get("/api/erp/invoices").status_code, 401)
 
