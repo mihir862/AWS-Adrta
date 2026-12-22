@@ -63,6 +63,13 @@ def _required_text(value, field_name: str) -> str:
         raise GateError(f"{field_name} is required and must be text")
     return value.strip()
 
+def _currency(value) -> str:
+    return _required_text(value, "Currency").upper()
+
+def _require_supported_currency(currency: str) -> None:
+    if currency != "INR":
+        raise GateError("Only INR currency is supported in this pilot")
+
 def _money(value) -> Decimal:
     try:
         amount = Decimal(str(value))
@@ -84,15 +91,16 @@ def _money(value) -> Decimal:
 def create_customer_po(con, *, customer_id: int, po_number: str,
                        estimate_id: int, amount, currency: str = "INR") -> int:
     po_number = _required_text(po_number, "PO number")
-    currency = _required_text(currency, "Currency")
+    currency = _currency(currency)
     amt = _money(amount)
     est = con.execute("SELECT customer_id,currency,amount FROM estimates WHERE id=?", (estimate_id,)).fetchone()
     if not est:
         raise GateError("Linked estimate does not exist")
     if est["customer_id"] != customer_id:
         raise GateError("PO customer does not match estimate customer")
-    if est["currency"] != currency:
+    if str(est["currency"]).upper() != currency:
         raise GateError("PO currency does not match estimate currency")
+    _require_supported_currency(currency)
     try:
         estimate_amount = Decimal(str(est["amount"]))
     except (InvalidOperation, TypeError, ValueError):
@@ -172,8 +180,9 @@ def create_invoice(con, *, invoice_number: str, customer_id: int,
             raise GateError("Invoice, PO and estimate customer must match")
         if po["estimate_id"] != estimate_id:
             raise GateError("Invoice estimate does not match the PO-linked estimate")
-        if po["currency"] != currency or est["currency"] != currency:
+        if str(po["currency"]).upper() != currency or str(est["currency"]).upper() != currency:
             raise GateError("Invoice, PO and estimate currency must match")
+        _require_supported_currency(currency)
         # Amounts are stored as decimal strings. Sum them with Decimal in Python
         # rather than SQLite NUMERIC/REAL aggregation, which can introduce
         # binary floating-point rounding at currency boundaries.
