@@ -64,7 +64,7 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         response = self.client.post("/api/erp/customer-pos", headers={
             "X-CSRF-Token": "test-csrf-token"
         }, json={"po_number": "PO-NO-CUSTOMER", "estimate_id": 10, "amount": "500"})
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 403)
 
     def test_admin_review_requires_csrf(self):
         self.login("admin")
@@ -99,6 +99,13 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         items = response.get_json()["items"]
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["po_number"], "PO-A-ONLY")
+
+    def test_customer_invoice_write_requires_linked_customer_identity(self):
+        self.login("customer")
+        response = self.client.post("/api/erp/invoices", headers={
+            "X-CSRF-Token": "test-csrf-token"
+        }, json={"invoice_number": "I-NO-CUSTOMER", "estimate_id": 10, "po_id": 1, "amount": "100"})
+        self.assertEqual(response.status_code, 403)
 
     def test_customer_reads_require_linked_customer_identity(self):
         self.login("customer")
