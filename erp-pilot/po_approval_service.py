@@ -68,7 +68,13 @@ def create_customer_po(con, *, customer_id: int, po_number: str,
         raise GateError("PO customer does not match estimate customer")
     if est["currency"] != currency:
         raise GateError("PO currency does not match estimate currency")
-    if amt > Decimal(est["amount"]):
+    try:
+        estimate_amount = Decimal(str(est["amount"]))
+    except (InvalidOperation, TypeError, ValueError):
+        raise GateError("Linked estimate amount is invalid")
+    if not estimate_amount.is_finite() or estimate_amount <= 0:
+        raise GateError("Linked estimate amount is invalid")
+    if amt > estimate_amount:
         raise GateError("PO amount cannot exceed linked estimate amount")
     cur = con.execute("""INSERT INTO customer_purchase_orders
       (customer_id,po_number,estimate_id,amount,currency,review_status)
