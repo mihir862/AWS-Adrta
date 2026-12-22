@@ -93,34 +93,38 @@ def create_invoice(con, *, invoice_number: str, customer_id: int,
     amt = _money(amount)
     if not invoice_number:
         raise GateError("Invoice number is required")
-    po = con.execute("SELECT * FROM customer_purchase_orders WHERE id=?", (po_id,)).fetchone()
-    if not po:
-        raise GateError("Customer PO does not exist")
-    est = con.execute("SELECT * FROM estimates WHERE id=?", (estimate_id,)).fetchone()
-    if not est:
-        raise GateError("Estimate does not exist")
-    if po["review_status"] != "Approved":
-        raise GateError("Invoice blocked: Customer PO is not Approved")
-    if po["customer_id"] != customer_id or est["customer_id"] != customer_id:
-        raise GateError("Invoice, PO and estimate customer must match")
-    if po["estimate_id"] != estimate_id:
-        raise GateError("Invoice estimate does not match the PO-linked estimate")
-    if po["currency"] != currency or est["currency"] != currency:
-        raise GateError("Invoice, PO and estimate currency must match")
-    # Serialize invoice creation so simultaneous requests cannot overrun the PO.
+    # Acquire the write reservation before reading PO status and existing invoices.
+    # This prevents a concurrent admin rejection or another invoice from racing the checks.
     con.execute("BEGIN IMMEDIATE")
-    already_invoiced = con.execute(
-        "SELECT COALESCE(SUM(CAST(amount AS NUMERIC)), 0) FROM pilot_invoices WHERE customer_po_id=?",
-        (po_id,)
-    ).fetchone()[0]
-    if Decimal(str(already_invoiced)) + amt > Decimal(po["amount"]):
+    try:
+        po = con.execute("SELECT * FROM customer_purchase_orders WHERE id=?", (po_id,)).fetchone()
+        if not po:
+            raise GateError("Customer PO does not exist")
+        est = con.execute("SELECT * FROM estimates WHERE id=?", (estimate_id,)).fetchone()
+        if not est:
+            raise GateError("Estimate does not exist")
+        if po["review_status"] != "Approved":
+            raise GateError("Invoice blocked: Customer PO is not Approved")
+        if po["customer_id"] != customer_id or est["customer_id"] != customer_id:
+            raise GateError("Invoice, PO and estimate customer must match")
+        if po["estimate_id"] != estimate_id:
+            raise GateError("Invoice estimate does not match the PO-linked estimate")
+        if po["currency"] != currency or est["currency"] != currency:
+            raise GateError("Invoice, PO and estimate currency must match")
+        already_invoiced = con.execute(
+            "SELECT COALESCE(SUM(CAST(amount AS NUMERIC)), 0) FROM pilot_invoices WHERE customer_po_id=?",
+            (po_id,)
+        ).fetchone()[0]
+        if Decimal(str(already_invoiced)) + amt > Decimal(po["amount"]):
+            raise GateError("Total invoices cannot exceed approved PO amount")
+        cur = con.execute("""INSERT INTO pilot_invoices
+          (invoice_number,customer_id,estimate_id,customer_po_id,amount,currency)
+          VALUES(?,?,?,?,?,?)""", (invoice_number, customer_id, estimate_id, po_id, str(amt), currency))
+        con.commit()
+        return cur.lastrowid
+    except Exception:
         con.rollback()
-        raise GateError("Total invoices cannot exceed approved PO amount")
-    cur = con.execute("""INSERT INTO pilot_invoices
-      (invoice_number,customer_id,estimate_id,customer_po_id,amount,currency)
-      VALUES(?,?,?,?,?,?)""", (invoice_number, customer_id, estimate_id, po_id, str(amt), currency))
-    con.commit()
-    return cur.lastrowid
+        raise
 
 def customer_invoices(con, customer_id: int):
     """Customer-scoped read; callers must pass the authenticated session customer_id."""
