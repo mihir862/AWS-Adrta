@@ -113,6 +113,35 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         }, json=["not", "an", "object"])
         self.assertEqual(response.status_code, 400)
 
+    def test_po_rejects_non_integer_estimate_ids_without_truncation(self):
+        self.login("customer", 1)
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+        for bad_id in (10.5, True, 0, -1, "10.5"):
+            response = self.client.post("/api/erp/customer-pos", headers=headers, json={
+                "po_number": f"PO-BAD-ID-{str(bad_id)}",
+                "estimate_id": bad_id,
+                "amount": "100",
+            })
+            self.assertEqual(response.status_code, 400, msg=f"estimate_id={bad_id!r}")
+
+    def test_invoice_rejects_non_integer_linked_record_ids(self):
+        con = connect(self.tmp.name)
+        con.execute("INSERT INTO customer_purchase_orders(customer_id,po_number,estimate_id,amount,currency,review_status) VALUES(1,'PO-BAD-INVOICE-ID',10,'500','INR','Approved')")
+        con.commit()
+        con.close()
+        self.login("customer", 1)
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+        for field, bad_value in (("estimate_id", 10.5), ("po_id", True)):
+            payload = {
+                "invoice_number": f"INV-BAD-{field}",
+                "estimate_id": 10,
+                "po_id": 1,
+                "amount": "50",
+            }
+            payload[field] = bad_value
+            response = self.client.post("/api/erp/invoices", headers=headers, json=payload)
+            self.assertEqual(response.status_code, 400, msg=f"{field}={bad_value!r}")
+
     def test_session_endpoint_returns_role_and_csrf(self):
         self.login("customer", 1)
         response = self.client.get("/api/erp/session")
