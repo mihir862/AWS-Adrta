@@ -131,6 +131,8 @@ def register_po_blueprint(app, db_factory):
     @_csrf_required
     def admin_review_po(po_id):
         payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return _json_error("JSON body must be an object", 400)
         con = db()
         try:
             review_customer_po(
@@ -149,6 +151,8 @@ def register_po_blueprint(app, db_factory):
     @_csrf_required
     def customer_create_invoice():
         payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return _json_error("JSON body must be an object", 400)
         con = db()
         try:
             invoice_id = create_invoice(
