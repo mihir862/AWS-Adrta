@@ -109,4 +109,13 @@ The ABC Hotel row (Estimate 2026-12-08, AC Maintenance, INR 25,000, PO-ABC-101 d
 - Intended flow: Zoho Books (Estimate/Invoice) + Gmail (client emails/PO correspondence) -> ERP dashboard (matching, PO tracking, reminders, follow-up and consolidated status).
 - This is a confirmed design decision, **not a claim that Zoho Books or Gmail is currently connected**. OAuth/API integration, field mapping, matching rules, sync direction, error handling, and end-to-end tests remain pending.
 - Keep automated outgoing replies disabled until the owner approves the rules and test mailbox.
-- Next implementation step after the real host/runtime blocker is resolved: define Zoho Books Estimate/Invoice read-sync and Gmail thread/attachment association separately, then map both into a common ERP client/work-item model.
+- Integration field mapping, read-only sync rules, safe matching, PO review states, security requirements and acceptance tests are specified in `ZOHO_GMAIL_INTEGRATION_SPEC.md`.
+- Next implementation step: resolve the real host/runtime blocker, then implement server-side OAuth and read-only adapters against this specification.
+
+
+### 2026-12-23 — Zoho Books + Gmail integration specification
+- Added `erp-pilot/ZOHO_GMAIL_INTEGRATION_SPEC.md` with the confirmed system ownership, Zoho Contacts/Estimates/Invoices read mapping, Gmail thread/attachment intake, deterministic client matching, PO review states, reminder/email guardrails, security boundaries and acceptance tests.
+- The initial integration is read-only from Zoho and Gmail into ERP; it does not duplicate Estimate/Invoice creation and does not auto-send mail.
+- Used official Zoho Books API docs and Google Gmail API docs to ground resource endpoints and OAuth scope guidance.
+- This is documentation/design work only. No OAuth credentials were connected, no customer data was fetched, and no backend adapter or live integration was deployed.
+- Current blocker remains the unidentified real ERP host/runtime and database. Next: connect the approved host, then implement and test the server-side read-only adapters.
