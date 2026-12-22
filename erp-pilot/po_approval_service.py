@@ -1,0 +1,120 @@
+"""Customer PO approval and invoice gate for the ERP pilot.
+
+This module is deliberately framework-neutral. It provides transactional SQLite
+operations that a Flask route can call. It never sends mail or imports records.
+"""
+from __future__ import annotations
+import sqlite3
+from decimal import Decimal, InvalidOperation
+
+VALID_REVIEW_STATES = {"Pending", "Approved", "Rejected", "Need More Info"}
+
+class GateError(ValueError):
+    pass
+
+def connect(path: str) -> sqlite3.Connection:
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+def install_schema(con: sqlite3.Connection) -> None:
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS customers(
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS estimates(
+      id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id),
+      amount TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'INR'
+    );
+    CREATE TABLE IF NOT EXISTS customer_purchase_orders(
+      id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id),
+      po_number TEXT NOT NULL UNIQUE, estimate_id INTEGER NOT NULL REFERENCES estimates(id),
+      amount TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'INR',
+      review_status TEXT NOT NULL DEFAULT 'Pending'
+        CHECK(review_status IN ('Pending','Approved','Rejected','Need More Info')),
+      reviewed_by TEXT, review_note TEXT,
+      CHECK(CAST(amount AS REAL) >= 0)
+    );
+    CREATE TABLE IF NOT EXISTS pilot_invoices(
+      id INTEGER PRIMARY KEY, invoice_number TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      estimate_id INTEGER NOT NULL REFERENCES estimates(id),
+      customer_po_id INTEGER NOT NULL REFERENCES customer_purchase_orders(id),
+      amount TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'INR',
+      CHECK(CAST(amount AS REAL) > 0)
+    );
+    """)
+    con.commit()
+
+def _money(value) -> Decimal:
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError):
+        raise GateError("Amount must be a valid decimal")
+    if not amount.is_finite() or amount <= 0:
+        raise GateError("Amount must be greater than zero")
+    return amount
+
+def create_customer_po(con, *, customer_id: int, po_number: str,
+                       estimate_id: int, amount, currency: str = "INR") -> int:
+    if not po_number or not currency:
+        raise GateError("PO number and currency are required")
+    amt = _money(amount)
+    est = con.execute("SELECT customer_id,currency FROM estimates WHERE id=?", (estimate_id,)).fetchone()
+    if not est:
+        raise GateError("Linked estimate does not exist")
+    if est["customer_id"] != customer_id:
+        raise GateError("PO customer does not match estimate customer")
+    if est["currency"] != currency:
+        raise GateError("PO currency does not match estimate currency")
+    cur = con.execute("""INSERT INTO customer_purchase_orders
+      (customer_id,po_number,estimate_id,amount,currency,review_status)
+      VALUES(?,?,?,?,?,'Pending')""", (customer_id, po_number, estimate_id, str(amt), currency))
+    con.commit()
+    return cur.lastrowid
+
+def review_customer_po(con, *, po_id: int, status: str, admin_username: str,
+                       note: str = "") -> None:
+    if status not in VALID_REVIEW_STATES or status == "Pending":
+        raise GateError("Admin review must be Approved, Rejected, or Need More Info")
+    if not admin_username:
+        raise GateError("Reviewer identity is required")
+    cur = con.execute("""UPDATE customer_purchase_orders
+      SET review_status=?, reviewed_by=?, review_note=? WHERE id=?""",
+      (status, admin_username, note, po_id))
+    if cur.rowcount != 1:
+        con.rollback()
+        raise GateError("Customer PO not found")
+    con.commit()
+
+def create_invoice(con, *, invoice_number: str, customer_id: int,
+                   estimate_id: int, po_id: int, amount, currency: str = "INR") -> int:
+    amt = _money(amount)
+    if not invoice_number:
+        raise GateError("Invoice number is required")
+    po = con.execute("SELECT * FROM customer_purchase_orders WHERE id=?", (po_id,)).fetchone()
+    if not po:
+        raise GateError("Customer PO does not exist")
+    est = con.execute("SELECT * FROM estimates WHERE id=?", (estimate_id,)).fetchone()
+    if not est:
+        raise GateError("Estimate does not exist")
+    if po["review_status"] != "Approved":
+        raise GateError("Invoice blocked: Customer PO is not Approved")
+    if po["customer_id"] != customer_id or est["customer_id"] != customer_id:
+        raise GateError("Invoice, PO and estimate customer must match")
+    if po["estimate_id"] != estimate_id:
+        raise GateError("Invoice estimate does not match the PO-linked estimate")
+    if po["currency"] != currency or est["currency"] != currency:
+        raise GateError("Invoice, PO and estimate currency must match")
+    if amt > Decimal(po["amount"]):
+        raise GateError("Invoice amount cannot exceed approved PO amount")
+    cur = con.execute("""INSERT INTO pilot_invoices
+      (invoice_number,customer_id,estimate_id,customer_po_id,amount,currency)
+      VALUES(?,?,?,?,?,?)""", (invoice_number, customer_id, estimate_id, po_id, str(amt), currency))
+    con.commit()
+    return cur.lastrowid
+
+def customer_invoices(con, customer_id: int):
+    """Customer-scoped read; callers must pass the authenticated session customer_id."""
+    return con.execute("SELECT * FROM pilot_invoices WHERE customer_id=? ORDER BY id", (customer_id,)).fetchall()
