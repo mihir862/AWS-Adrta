@@ -71,6 +71,19 @@ def register_po_blueprint(app, db_factory):
     def db():
         return db_factory()
 
+    @bp.after_request
+    def apply_security_headers(response):
+        # Apply to API errors and JSON responses as well as the HTML dashboard.
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
     @bp.get("/dashboard")
     @_login_required
     def dashboard():
