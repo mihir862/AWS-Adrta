@@ -61,3 +61,16 @@ This checklist is the handoff contract for connecting the ERP pilot to a real ho
 ## Current boundary
 
 The repository currently contains the PO approval service, Flask API adapter, and role-aware dashboard preview. It does not contain the user's real host application, production identity provider, production database integration, Gmail/Zoho integration, or a verified deployment. Complete Sections 1–4 against the actual host before estimating a customer-ready release date.
+
+
+## 7. Estimate / Customer PO document attachments (not implemented)
+
+- [ ] Review `DOCUMENT_UPLOAD_DESIGN.md` and approve the private storage provider.
+- [ ] Assign ownership for encryption keys, access policies, backups, restore tests, retention, and deletion.
+- [ ] Implement server-side tenant authorization for upload, list, download, replace, and delete.
+- [ ] Add streaming size limits, file signature validation, safe attachment downloads, and quarantine.
+- [ ] Integrate malware scanning; do not make files downloadable until scan status is clean.
+- [ ] Add metadata migrations and transactional cleanup for failed uploads.
+- [ ] Test cross-customer access denial, spoofed MIME types, path traversal names, oversized files, scan failures, and backup/restore.
+
+No document upload or download functionality is currently available. Do not accept real customer documents until all gates above are implemented and verified.
