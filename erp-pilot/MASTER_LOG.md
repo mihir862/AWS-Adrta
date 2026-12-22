@@ -90,3 +90,12 @@ The ABC Hotel row (Estimate 2026-12-08, AC Maintenance, INR 25,000, PO-ABC-101 d
 - Verified repository README and integration checklist against the current release boundary.
 - No backend deployment, Render authorization, Gmail/Zoho connection, or host integration was performed in this update.
 - Next action: identify and connect the actual existing host application/repository and database; then execute P0 security integration.
+
+
+### 2026-12-23 — Host/repository access re-check
+- Re-queried the GitHub repositories visible to the connected GitHub account for the likely host candidates: `mihir862/myrepo`, `mihir862/gittest-repo`, and `mihir862/myrepoDocker2`.
+- Existing inspection notes remain unchanged: these are respectively a static site, a minimal Flask sample, and an unapproved Docker starter; none is verified as the actual ERP host.
+- Re-checked Desktop Commander device availability: all three registered `devopslab` devices are Offline (last seen 10h, 168h, and 631h ago at the time of this check).
+- No device filesystem inspection or host deployment was possible while devices were offline.
+- No new deployable ERP host was discovered in the connected repository search.
+- Next required input/access boundary: the actual ERP repository name or hosting provider/app URL and an authorized live host connection. Until that is available, do not guess a host, deploy the wrong repository, or claim a live backend.
