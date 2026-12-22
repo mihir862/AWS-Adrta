@@ -251,7 +251,8 @@ def register_po_blueprint(app, db_factory):
             invoice_id = create_invoice(
                 con, invoice_number=str(payload.get("invoice_number", "")).strip(),
                 customer_id=int(session["customer_id"]),
-                estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),\n                po_id=_positive_int(payload["po_id"], "po_id"),
+                estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),
+                po_id=_positive_int(payload["po_id"], "po_id"),
                 amount=payload["amount"], currency=str(payload.get("currency", "INR")),
             )
             return jsonify({"ok": True, "invoice_id": invoice_id}), 201
