@@ -111,11 +111,15 @@ def create_invoice(con, *, invoice_number: str, customer_id: int,
             raise GateError("Invoice estimate does not match the PO-linked estimate")
         if po["currency"] != currency or est["currency"] != currency:
             raise GateError("Invoice, PO and estimate currency must match")
-        already_invoiced = con.execute(
-            "SELECT COALESCE(SUM(CAST(amount AS NUMERIC)), 0) FROM pilot_invoices WHERE customer_po_id=?",
+        # Amounts are stored as decimal strings. Sum them with Decimal in Python
+        # rather than SQLite NUMERIC/REAL aggregation, which can introduce
+        # binary floating-point rounding at currency boundaries.
+        invoice_rows = con.execute(
+            "SELECT amount FROM pilot_invoices WHERE customer_po_id=?",
             (po_id,)
-        ).fetchone()[0]
-        if Decimal(str(already_invoiced)) + amt > Decimal(po["amount"]):
+        ).fetchall()
+        already_invoiced = sum((Decimal(row["amount"]) for row in invoice_rows), Decimal("0"))
+        if already_invoiced + amt > Decimal(po["amount"]):
             raise GateError("Total invoices cannot exceed approved PO amount")
         cur = con.execute("""INSERT INTO pilot_invoices
           (invoice_number,customer_id,estimate_id,customer_po_id,amount,currency)
