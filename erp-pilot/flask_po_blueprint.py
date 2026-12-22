@@ -72,6 +72,16 @@ def _positive_int(value, field_name):
         raise ValueError(f"{field_name} must be a positive integer")
     return parsed
 
+def _string_field(payload, key, *, required=True, default=""):
+    """Read a JSON string without coercing null, arrays, or objects to text."""
+    value = payload.get(key, default)
+    if not isinstance(value, str):
+        raise ValueError(f"{key} must be text")
+    value = value.strip()
+    if required and not value:
+        raise ValueError(f"{key} is required")
+    return value
+
 def _session_customer_id():
     value = session.get("customer_id")
     if value is None:
@@ -163,10 +173,10 @@ def register_po_blueprint(app, db_factory):
             con = db()
             po_id = create_customer_po(
                 con, customer_id=int(session["customer_id"]),
-                po_number=str(payload.get("po_number", "")).strip(),
+                po_number=_string_field(payload, "po_number"),
                 estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),
                 amount=payload["amount"],
-                currency=str(payload.get("currency", "INR")),
+                currency=_string_field(payload, "currency", required=False, default="INR"),
             )
             return jsonify({"ok": True, "po_id": po_id, "status": "Pending"}), 201
         except sqlite3.IntegrityError:
@@ -236,9 +246,9 @@ def register_po_blueprint(app, db_factory):
         con = db()
         try:
             review_customer_po(
-                con, po_id=po_id, status=str(payload.get("status", "")),
+                con, po_id=po_id, status=_string_field(payload, "status"),
                 admin_username=str(session.get("user_id")),
-                note=str(payload.get("note", "")),
+                note=_string_field(payload, "note", required=False),
             )
             return jsonify({"ok": True, "po_id": po_id, "status": payload["status"]})
         except (KeyError, TypeError, ValueError, GateError) as exc:
@@ -256,11 +266,11 @@ def register_po_blueprint(app, db_factory):
         con = db()
         try:
             invoice_id = create_invoice(
-                con, invoice_number=str(payload.get("invoice_number", "")).strip(),
+                con, invoice_number=_string_field(payload, "invoice_number"),
                 customer_id=int(session["customer_id"]),
                 estimate_id=_positive_int(payload["estimate_id"], "estimate_id"),
                 po_id=_positive_int(payload["po_id"], "po_id"),
-                amount=payload["amount"], currency=str(payload.get("currency", "INR")),
+                amount=payload["amount"], currency=_string_field(payload, "currency", required=False, default="INR"),
             )
             return jsonify({"ok": True, "invoice_id": invoice_id}), 201
         except sqlite3.IntegrityError:
