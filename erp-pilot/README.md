@@ -32,6 +32,8 @@ This repository is public. Do not commit credentials, customer data, OAuth token
 - `POST /api/erp/customer-pos` — customer submits a PO; it is created as Pending.
   - Duplicate PO numbers return HTTP `409 Conflict`.
 - `GET /api/erp/admin/customer-pos` — admin review queue.
+- `GET /api/erp/admin/customer-pos/<id>/history` — admin-only PO review audit history.
+- `GET /api/erp/customer-pos/<id>/history` — customer review history, restricted to that customer's own PO.
 - `POST /api/erp/admin/customer-pos/<id>/review` — admin approves/rejects/requests information.
 - `POST /api/erp/invoices` and `GET /api/erp/invoices` — customer invoice operations.
   - Duplicate invoice numbers return HTTP `409 Conflict`.
