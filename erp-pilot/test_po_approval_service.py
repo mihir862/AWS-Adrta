@@ -65,6 +65,13 @@ class ApprovalGateTests(unittest.TestCase):
         create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
         self.assertEqual(len(customer_invoices(self.db, 2)), 0)
         self.assertEqual(len(customer_invoices(self.db, 1)), 1)
+    def test_invalid_linked_estimate_amount_is_rejected_cleanly(self):
+        self.db.execute("UPDATE estimates SET amount=? WHERE id=?", ("not-a-number", 11))
+        self.db.commit()
+        with self.assertRaisesRegex(GateError, "Linked estimate amount is invalid"):
+            create_customer_po(self.db, customer_id=1, po_number="PO-BAD-EST",
+                               estimate_id=11, amount="100")
+
     def test_po_amount_cannot_exceed_linked_estimate(self):
         with self.assertRaisesRegex(GateError, 'cannot exceed linked estimate'):
             create_customer_po(self.db, customer_id=1, po_number='PO-OVER-ESTIMATE',
