@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Pilot</title>
+<style>
+:root{font-family:Inter,system-ui,Segoe UI,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}header{background:#172b4d;color:#fff;padding:22px max(20px,calc((100% - 1050px)/2))}main{max-width:1050px;margin:28px auto;padding:0 18px}.muted{color:#68758b}.panel{background:#fff;border:1px solid #e2e7ef;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 3px 14px #172b4d0a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{display:block;font-size:13px;font-weight:650;margin:8px 0 5px}input,select,textarea{width:100%;padding:11px;border:1px solid #cbd3df;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:10px 14px;background:#2457a6;color:white;font-weight:650;cursor:pointer;margin:6px 6px 0 0}button.secondary{background:#e9eef7;color:#203654}button.danger{background:#a93434}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #e8edf3;font-size:14px;vertical-align:top}.status{font-weight:700}.message{padding:10px;border-radius:8px;background:#eef4ff;margin:12px 0}.error{background:#fff0ef;color:#8c2525}.hidden{display:none}.actions{min-width:205px}@media(max-width:600px){table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<header><h1 style="margin:0">ERP Pilot</h1><div style="opacity:.8">Customer purchase orders · Admin approval · Invoice gate</div></header>
+<main>
+<div id="notice" class="message">Connecting to your authenticated ERP session…</div>
+<section id="customer" class="hidden">
+ <div class="panel"><h2>Submit customer PO</h2><p class="muted">Submitted POs enter Pending status until an admin reviews them.</p>
+  <form id="po-form"><div class="grid">
+   <div><label for="po-number">PO number</label><input id="po-number" required maxlength="80"></div>
+   <div><label for="estimate-id">Estimate ID</label><input id="estimate-id" type="number" min="1" required></div>
+   <div><label for="po-amount">PO amount</label><input id="po-amount" type="number" min="0.01" step="0.01" required></div>
+   <div><label for="po-currency">Currency</label><select id="po-currency"><option>INR</option><option>USD</option><option>EUR</option></select></div>
+  </div><button type="submit">Submit PO</button></form>
+ </div>
+ <div class="panel"><h2>My purchase orders</h2><div id="customer-pos"></div></div>
+ <div class="panel"><h2>My invoices</h2><p class="muted">Invoice records are available after the approved-PO invoice workflow is integrated with the host application's invoice creation screen.</p><div id="customer-invoices"></div></div>
+</section>
+<section id="admin" class="hidden"><div class="panel"><h2>Customer PO review queue</h2><p class="muted">Review submitted POs. Invoice creation remains blocked until approval.</p><div id="admin-pos"></div></div></section>
+</main>
+<script>
+let csrfToken="";
+const el=id=>document.getElementById(id);
+function notify(message,isError=false){el("notice").textContent=message;el("notice").className="message"+(isError?" error":"")}
+function cell(value){const td=document.createElement("td");td.textContent=value==null?"":String(value);return td}
+function table(headers,rows){const t=document.createElement("table"),head=document.createElement("tr");headers.forEach(x=>{const th=document.createElement("th");th.textContent=x;head.append(th)});const thead=document.createElement("thead");thead.append(head);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>body.append(row));t.append(body);return t}
+async function api(path,options={}){const headers={"Content-Type":"application/json",...(options.headers||{})};if(options.method&&options.method!=="GET")headers["X-CSRF-Token"]=csrfToken;const response=await fetch("/api/erp"+path,{credentials:"same-origin",...options,headers});const data=await response.json().catch(()=>({error:"Unexpected server response"}));if(!response.ok)throw new Error(data.error||"Request failed ("+response.status+")");return data}
+async function loadCustomer(){const data=await api("/customer-pos");const rows=data.items.map(p=>{const tr=document.createElement("tr");[p.po_number,p.estimate_id,p.amount+" "+p.currency,p.review_status,p.review_note].forEach(v=>tr.append(cell(v)));return tr});el("customer-pos").replaceChildren(table(["PO number","Estimate","Amount","Status","Admin note"],rows));}
+async function loadAdmin(){const data=await api("/admin/customer-pos");const rows=data.items.map(p=>{const tr=document.createElement("tr");[p.po_number,p.customer_id,p.estimate_id,p.amount+" "+p.currency,p.review_status,p.reviewed_by||"—"].forEach(v=>tr.append(cell(v)));const td=document.createElement("td");td.className="actions";if(p.review_status==="Pending"||p.review_status==="Need More Info"){["Approved","Rejected","Need More Info"].forEach(status=>{const b=document.createElement("button");b.textContent=status;b.className=status==="Rejected"?"danger":"secondary";b.addEventListener("click",async()=>{const note=window.prompt("Optional note for customer:","");if(note===null)return;try{await api("/admin/customer-pos/"+p.id+"/review",{method:"POST",body:JSON.stringify({status,note})});notify("PO "+p.po_number+" updated: "+status);await loadAdmin()}catch(e){notify(e.message,true)}});td.append(b)})}tr.append(td);return tr});el("admin-pos").replaceChildren(table(["PO number","Customer ID","Estimate","Amount","Status","Reviewed by","Action"],rows));}
+el("po-form").addEventListener("submit",async event=>{event.preventDefault();try{await api("/customer-pos",{method:"POST",body:JSON.stringify({po_number:el("po-number").value.trim(),estimate_id:Number(el("estimate-id").value),amount:el("po-amount").value,currency:el("po-currency").value})});el("po-form").reset();notify("PO submitted successfully. Status: Pending.");await loadCustomer()}catch(e){notify(e.message,true)}});
+(async()=>{try{const data=await api("/session");csrfToken=data.csrf_token;if(data.role==="admin"){el("admin").classList.remove("hidden");await loadAdmin()}else if(data.role==="customer"){el("customer").classList.remove("hidden");await loadCustomer()}else{throw new Error("This account has no ERP pilot role.")}notify("Connected · "+data.role+" access")}catch(e){notify(e.message+" — Sign in through the host ERP application, then reload this page.",true)}})();
+</script>
+</body>
+</html>
