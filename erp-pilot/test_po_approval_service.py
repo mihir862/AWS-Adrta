@@ -1,0 +1,47 @@
+import os, tempfile, unittest
+from po_approval_service import (connect, install_schema, create_customer_po,
+    review_customer_po, create_invoice, customer_invoices, GateError)
+
+class ApprovalGateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.NamedTemporaryFile(delete=False); self.tmp.close()
+        self.db = connect(self.tmp.name); install_schema(self.db)
+        self.db.executemany("INSERT INTO customers(id,name) VALUES(?,?)", [(1,'A'),(2,'B')])
+        self.db.executemany("INSERT INTO estimates(id,customer_id,amount,currency) VALUES(?,?,?,?)",
+                            [(11,1,'1000','INR'),(22,2,'900','INR')]); self.db.commit()
+        self.po = create_customer_po(self.db, customer_id=1, po_number='PO-A-1', estimate_id=11, amount='800')
+    def tearDown(self):
+        self.db.close(); os.unlink(self.tmp.name)
+    def test_new_po_is_pending_and_invoice_blocked(self):
+        self.assertEqual(self.db.execute('select review_status from customer_purchase_orders').fetchone()[0], 'Pending')
+        with self.assertRaisesRegex(GateError, 'not Approved'):
+            create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
+    def test_approved_po_allows_matching_invoice(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        self.assertEqual(create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500), 1)
+    def test_wrong_customer_blocked(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        with self.assertRaisesRegex(GateError, 'customer must match'):
+            create_invoice(self.db, invoice_number='I-2', customer_id=2, estimate_id=22, po_id=self.po, amount=500)
+    def test_wrong_estimate_blocked(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        with self.assertRaisesRegex(GateError, 'currency must match'):
+            create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=500, currency='USD')
+    def test_invoice_over_po_blocked(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        with self.assertRaisesRegex(GateError, 'cannot exceed'):
+            create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=801)
+    def test_rejected_po_blocked(self):
+        review_customer_po(self.db, po_id=self.po, status='Rejected', admin_username='admin')
+        with self.assertRaisesRegex(GateError, 'not Approved'):
+            create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
+    def test_customer_invoice_query_is_scoped(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
+        self.assertEqual(len(customer_invoices(self.db, 2)), 0)
+        self.assertEqual(len(customer_invoices(self.db, 1)), 1)
+    def test_po_estimate_customer_mismatch_blocked(self):
+        with self.assertRaisesRegex(GateError, 'does not match estimate customer'):
+            create_customer_po(self.db, customer_id=2, po_number='PO-B-X', estimate_id=11, amount=500)
+
+if __name__ == '__main__': unittest.main(verbosity=2)
