@@ -31,6 +31,12 @@ class ApprovalGateTests(unittest.TestCase):
         review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'cannot exceed'):
             create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=801)
+    def test_cumulative_invoices_cannot_exceed_approved_po(self):
+        review_customer_po(self.db, po_id=self.po, status='Approved', admin_username='admin')
+        create_invoice(self.db, invoice_number='I-1', customer_id=1, estimate_id=11, po_id=self.po, amount=500)
+        with self.assertRaisesRegex(GateError, 'Total invoices cannot exceed'):
+            create_invoice(self.db, invoice_number='I-2', customer_id=1, estimate_id=11, po_id=self.po, amount=301)
+
     def test_rejected_po_blocked(self):
         review_customer_po(self.db, po_id=self.po, status='Rejected', admin_username='admin')
         with self.assertRaisesRegex(GateError, 'not Approved'):
