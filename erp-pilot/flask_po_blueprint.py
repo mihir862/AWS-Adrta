@@ -58,6 +58,29 @@ def register_po_blueprint(app, db_factory):
     def db():
         return db_factory()
 
+    @bp.get("/session")
+    @_login_required
+    def session_info():
+        token = session.get("csrf_token")
+        if not token:
+            token = secrets.token_urlsafe(32)
+            session["csrf_token"] = token
+        return jsonify({"ok": True, "role": session["role"], "csrf_token": token})
+
+    @bp.get("/customer-pos")
+    @_role_required("customer")
+    def customer_list_pos():
+        con = db()
+        try:
+            rows = con.execute(
+                "SELECT id,po_number,estimate_id,amount,currency,review_status,review_note "
+                "FROM customer_purchase_orders WHERE customer_id=? ORDER BY id DESC",
+                (int(session["customer_id"]),)
+            ).fetchall()
+            return jsonify({"ok": True, "items": [dict(row) for row in rows]})
+        finally:
+            con.close()
+
     @bp.get("/csrf-token")
     @_login_required
     def csrf_token():
