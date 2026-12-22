@@ -174,6 +174,14 @@ class FlaskPOBlueprintTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/erp/customer-pos").status_code, 403)
         self.assertEqual(self.client.get("/api/erp/invoices").status_code, 403)
 
+    def test_invalid_session_customer_ids_are_rejected(self):
+        for invalid_id in (True, 0, -1, 1.5, "not-an-id"):
+            self.login("customer", invalid_id)
+            response = self.client.get("/api/erp/customer-pos")
+            self.assertEqual(
+                response.status_code, 403, msg=f"customer_id={invalid_id!r}"
+            )
+
     def test_duplicate_po_number_returns_conflict(self):
         self.login("customer", 1)
         headers = {"X-CSRF-Token": "test-csrf-token"}
