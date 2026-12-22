@@ -58,6 +58,11 @@ def install_schema(con: sqlite3.Connection) -> None:
     """)
     con.commit()
 
+def _required_text(value, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise GateError(f"{field_name} is required and must be text")
+    return value.strip()
+
 def _money(value) -> Decimal:
     try:
         amount = Decimal(str(value))
@@ -69,8 +74,8 @@ def _money(value) -> Decimal:
 
 def create_customer_po(con, *, customer_id: int, po_number: str,
                        estimate_id: int, amount, currency: str = "INR") -> int:
-    if not po_number or not currency:
-        raise GateError("PO number and currency are required")
+    po_number = _required_text(po_number, "PO number")
+    currency = _required_text(currency, "Currency")
     amt = _money(amount)
     est = con.execute("SELECT customer_id,currency,amount FROM estimates WHERE id=?", (estimate_id,)).fetchone()
     if not est:
@@ -95,7 +100,7 @@ def create_customer_po(con, *, customer_id: int, po_number: str,
 
 def review_customer_po(con, *, po_id: int, status: str, admin_username: str,
                        note: str = "") -> None:
-    if status not in VALID_REVIEW_STATES or status == "Pending":
+    if not isinstance(status, str) or status not in VALID_REVIEW_STATES or status == "Pending":
         raise GateError("Admin review must be Approved, Rejected, or Need More Info")
     if not isinstance(admin_username, str) or not admin_username.strip():
         raise GateError("Reviewer identity is required")
@@ -139,9 +144,9 @@ def po_review_history(con, po_id: int):
 
 def create_invoice(con, *, invoice_number: str, customer_id: int,
                    estimate_id: int, po_id: int, amount, currency: str = "INR") -> int:
+    invoice_number = _required_text(invoice_number, "Invoice number")
+    currency = _required_text(currency, "Currency")
     amt = _money(amount)
-    if not invoice_number:
-        raise GateError("Invoice number is required")
     # Acquire the write reservation before reading PO status and existing invoices.
     # This prevents a concurrent admin rejection or another invoice from racing the checks.
     con.execute("BEGIN IMMEDIATE")
